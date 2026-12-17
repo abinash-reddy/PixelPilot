@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { AssetView } from "@/components/renderer/components";
 import { ClientApiError, api, streamEvents } from "@/lib/client-api";
 import { hashPrompt } from "@/lib/hash";
+import { saveLocalProjectBundle } from "@/lib/local-store";
 import type { ComponentSpec } from "@/lib/schemas/components";
 import type { DesignTokens, Platform, ScreenSpec } from "@/lib/schemas/design";
 import type { AssetRecord, DesignSystemRecord, PipelineEvent, ProjectBundle, ScreenRecord, ScreenVersion } from "@/lib/types";
@@ -87,7 +88,7 @@ export function collectImages(spec: ScreenSpec | null | undefined): ImageSlot[] 
 
 const message = (error: unknown, fallback: string) => (error instanceof ClientApiError ? error.message : fallback);
 
-export function useStudio(initial: ProjectBundle) {
+export function useStudio(initial: ProjectBundle, localMode = false) {
   const projectId = initial.project.id;
   const [project, setProject] = useState(initial.project);
   const [prompts, setPrompts] = useState(initial.prompts);
@@ -112,10 +113,14 @@ export function useStudio(initial: ProjectBundle) {
   // Latest values for callbacks that must not be re-created on every keystroke.
   const screensRef = useRef(screens);
   const tokensRef = useRef(designSystem?.tokens ?? null);
+  const bundleRef = useRef<ProjectBundle>(initial);
   useEffect(() => {
     screensRef.current = screens;
     tokensRef.current = designSystem?.tokens ?? null;
-  }, [screens, designSystem]);
+    const latest: ProjectBundle = { project, prompts, uxPlan, designSystem, screens, assets, runs };
+    bundleRef.current = latest;
+    if (localMode) saveLocalProjectBundle(latest);
+  }, [assets, designSystem, localMode, project, prompts, runs, screens, uxPlan]);
 
   const abortRef = useRef<AbortController | null>(null);
   const pendingScreens = useRef(new Map<string, ReturnType<typeof setTimeout>>());
@@ -352,6 +357,7 @@ export function useStudio(initial: ProjectBundle) {
 
   // ── data refresh ───────────────────────────────────────────────────────────
   const reload = useCallback(async () => {
+    if (localMode) return;
     try {
       const bundle = await api<ProjectBundle>(`/api/projects/${projectId}`);
       setProject(bundle.project);
@@ -385,7 +391,7 @@ export function useStudio(initial: ProjectBundle) {
         setVersionsLoading(false);
       }
     },
-    [projectId],
+    [localMode, projectId],
   );
 
   // ── AI runs ────────────────────────────────────────────────────────────────
@@ -450,7 +456,8 @@ export function useStudio(initial: ProjectBundle) {
       setRun({ ...view, active: true, stages: [], retry });
       let cancelled = false;
       try {
-        await streamEvents(path, body, handleEvent, controller.signal);
+        const payload = localMode ? { ...(body as Record<string, unknown>), seedBundle: bundleRef.current } : body;
+        await streamEvents(path, payload, handleEvent, controller.signal);
       } catch (error) {
         cancelled = error instanceof DOMException && error.name === "AbortError";
         setRun((current) =>
@@ -475,7 +482,7 @@ export function useStudio(initial: ProjectBundle) {
         await reload();
       }
     },
-    [flushSaves, handleEvent, pushHistory, reload],
+    [flushSaves, handleEvent, localMode, pushHistory, reload],
   );
 
   const generate = useCallback(() => {

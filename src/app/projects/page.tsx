@@ -46,7 +46,7 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
         </div>
       </header>
       <main id="main" className="mx-auto max-w-[1240px] px-5 pb-24 pt-12 sm:px-8">
-        <ProjectsClient initialProjects={projects} initialPrompt={typeof prompt === "string" ? prompt.slice(0, 2000) : ""} loadError={loadError} />
+        <ProjectsClient initialProjects={projects} initialPrompt={typeof prompt === "string" ? prompt.slice(0, 2000) : ""} loadError={loadError} localMode={!supabase} />
       </main>
     </div>
   );

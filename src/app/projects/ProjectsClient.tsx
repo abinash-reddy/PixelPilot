@@ -3,8 +3,9 @@
 import { ArrowUpRight, LoaderCircle, Monitor, Smartphone, Tablet, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useId, useState } from "react";
+import { useId, useMemo, useState, useSyncExternalStore } from "react";
 import { ClientApiError, api } from "@/lib/client-api";
+import { listLocalProjectSummaries, removeLocalProject, saveLocalProjectBundle } from "@/lib/local-store";
 import { promptInputSchema } from "@/lib/schemas/design";
 import type { Project, ProjectSummary } from "@/lib/types";
 
@@ -31,15 +32,29 @@ function relativeTime(iso: string): string {
   return unit === "s" ? "just now" : `${value}${unit} ago`;
 }
 
-export function ProjectsClient({ initialProjects, initialPrompt, loadError }: { initialProjects: ProjectSummary[]; initialPrompt: string; loadError: string | null }) {
+const subscribe = () => () => {};
+
+export function ProjectsClient({ initialProjects, initialPrompt, loadError, localMode = false }: { initialProjects: ProjectSummary[]; initialPrompt: string; loadError: string | null; localMode?: boolean }) {
   const router = useRouter();
   const id = useId();
+  const hydrated = useSyncExternalStore(subscribe, () => true, () => false);
   const [projects, setProjects] = useState(initialProjects);
   const [prompt, setPrompt] = useState(initialPrompt);
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<string | null>(null);
+
+  const visibleProjects = useMemo(() => {
+    if (!localMode || !hydrated) return projects;
+    const stored = listLocalProjectSummaries();
+    if (!stored.length) return projects;
+    const merged = new Map(projects.map((p) => [p.id, p]));
+    for (const item of stored) {
+      if (!merged.has(item.id)) merged.set(item.id, item);
+    }
+    return [...merged.values()].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  }, [hydrated, localMode, projects]);
 
   const create = async () => {
     const parsed = promptInputSchema.safeParse(prompt);
@@ -51,6 +66,17 @@ export function ProjectsClient({ initialProjects, initialPrompt, loadError }: { 
     setError(null);
     try {
       const { project } = await api<{ project: Project }>("/api/projects", { body: { prompt: parsed.data } });
+      if (localMode) {
+        saveLocalProjectBundle({
+          project,
+          prompts: [{ id: crypto.randomUUID(), projectId: project.id, kind: "initial", content: parsed.data, screenId: null, createdAt: project.createdAt }],
+          uxPlan: null,
+          designSystem: null,
+          screens: [],
+          assets: [],
+          runs: [],
+        });
+      }
       router.push(`/studio/${project.id}`);
     } catch (caught) {
       setError(caught instanceof ClientApiError ? caught.message : "The project could not be created.");
@@ -61,7 +87,10 @@ export function ProjectsClient({ initialProjects, initialPrompt, loadError }: { 
   const remove = async (projectId: string) => {
     setDeleting(projectId);
     try {
-      await api(`/api/projects/${projectId}`, { method: "DELETE" });
+      await api(`/api/projects/${projectId}`, { method: "DELETE" }).catch((err) => {
+        if (!(localMode && err instanceof ClientApiError && err.status === 404)) throw err;
+      });
+      if (localMode) removeLocalProject(projectId);
       setProjects((current) => current.filter((p) => p.id !== projectId));
     } catch (caught) {
       setError(caught instanceof ClientApiError ? caught.message : "The project could not be deleted.");
@@ -115,10 +144,10 @@ export function ProjectsClient({ initialProjects, initialPrompt, loadError }: { 
       <section aria-labelledby={`${id}-list`} className="mt-12">
         <div className="flex items-baseline justify-between border-b border-line pb-3">
           <h2 id={`${id}-list`} className="label-mono">Your projects</h2>
-          <span className="font-mono text-[11px] text-faint">{projects.length}</span>
+          <span className="font-mono text-[11px] text-faint">{visibleProjects.length}</span>
         </div>
 
-        {projects.length === 0 ? (
+        {visibleProjects.length === 0 ? (
           <div className="dot-grid mt-6 grid place-items-center rounded-2xl border border-dashed border-line px-6 py-20 text-center">
             <div>
               <p className="font-display text-3xl">Nothing on the canvas yet.</p>
@@ -127,7 +156,7 @@ export function ProjectsClient({ initialProjects, initialPrompt, loadError }: { 
           </div>
         ) : (
           <ul className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {projects.map((project) => {
+            {visibleProjects.map((project) => {
               const status = STATUS[project.status];
               const PlatformIcon = PLATFORM_ICON[project.platform] ?? Smartphone;
               return (

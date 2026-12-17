@@ -8,11 +8,11 @@ import type { GeminiService } from "@/lib/gemini/service";
 import { createLogger } from "@/lib/logger";
 import { PipelineError, type PipelineContext } from "@/lib/pipeline";
 import { rateLimit } from "@/lib/rate-limit";
-import { getLocalRepo, LOCAL_USER_ID } from "@/lib/repo/local";
+import { getLocalRepo, LOCAL_USER_ID, seedLocalBundle } from "@/lib/repo/local";
 import { SupabaseRepo } from "@/lib/repo/supabase";
 import { RepoError, type Repo } from "@/lib/repo/types";
 import { getSessionUser } from "@/lib/supabase/server";
-import type { PipelineEvent } from "@/lib/types";
+import type { PipelineEvent, ProjectBundle } from "@/lib/types";
 
 const log = createLogger("api");
 
@@ -80,7 +80,13 @@ export function route<Args extends unknown[]>(handler: (...args: Args) => Promis
   };
 }
 
-const MAX_BODY_BYTES = 400_000;
+export function maybeSeedLocal(ctx: AuthedContext, projectId: string, seedBundle: unknown): void {
+  if (ctx.userId !== LOCAL_USER_ID || !seedBundle || typeof seedBundle !== "object") return;
+  const candidate = seedBundle as ProjectBundle;
+  if (candidate.project?.id === projectId) seedLocalBundle(candidate);
+}
+
+const MAX_BODY_BYTES = 2_000_000;
 
 export async function readJson<S extends z.ZodType>(request: Request, schema: S): Promise<z.output<S>> {
   const declared = Number(request.headers.get("content-length") ?? 0);

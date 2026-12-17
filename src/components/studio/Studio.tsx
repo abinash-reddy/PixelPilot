@@ -19,8 +19,8 @@ interface Health {
   ai?: { configured: boolean; textModel: string; imageEnabled: boolean };
 }
 
-export function Studio({ initial }: { initial: ProjectBundle }) {
-  const studio = useStudio(initial);
+export function Studio({ initial, localMode = false }: { initial: ProjectBundle; localMode?: boolean }) {
+  const studio = useStudio(initial, localMode);
   const canvas = useRef<CanvasHandle>(null);
   const [zoom, setZoom] = useState(0.5);
   const [rightTab, setRightTab] = useState<"properties" | "design" | "review">("properties");

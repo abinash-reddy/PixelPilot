@@ -7,7 +7,6 @@ test.describe("PixelPilot AI E2E", () => {
     const body = await res.json();
     expect(body.status).toBe("ok");
     expect(body.ai.configured).toBe(true);
-    expect(body.supabase.configured).toBe(true);
   });
 
   test("landing page renders proposition, prompt launcher, and interactive demo", async ({ page }) => {
@@ -27,17 +26,28 @@ test.describe("PixelPilot AI E2E", () => {
     await expect(page.getByText(/at least/i)).toBeVisible();
   });
 
-  test("unauthenticated access to /projects redirects to /login", async ({ page }) => {
+  test("/projects opens workspace or redirects to /login depending on Supabase config", async ({ page, request }) => {
+    const health = await (await request.get("/api/health")).json();
     await page.goto("/projects");
-    await page.waitForURL(/\/login/);
-    await expect(page.getByRole("heading", { name: /Sign in to the studio/i })).toBeVisible();
+    if (health.supabase?.configured) {
+      await page.waitForURL(/\/login/);
+      await expect(page.getByRole("heading", { name: /Sign in to the studio/i })).toBeVisible();
+    } else {
+      await expect(page.getByRole("heading", { name: /What are we designing\?/i })).toBeVisible();
+    }
   });
 
-  test("login form validates credentials client-side", async ({ page }) => {
+  test("/login redirects to /projects in local mode or validates credentials", async ({ page, request }) => {
+    const health = await (await request.get("/api/health")).json();
     await page.goto("/login");
-    await page.getByLabel("Email").fill("not-an-email");
-    await page.getByLabel("Password").fill("123");
-    await page.getByRole("button", { name: /Sign in/i }).click();
-    await expect(page.getByText(/valid email/i)).toBeVisible();
+    if (!health.supabase?.configured) {
+      await page.waitForURL(/\/projects/);
+      await expect(page.getByRole("heading", { name: /What are we designing\?/i })).toBeVisible();
+    } else {
+      await page.getByLabel("Email").fill("not-an-email");
+      await page.getByLabel("Password").fill("123");
+      await page.getByRole("button", { name: /Sign in/i }).click();
+      await expect(page.getByText(/valid email/i)).toBeVisible();
+    }
   });
 });
