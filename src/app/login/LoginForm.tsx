@@ -2,7 +2,7 @@
 
 import { ArrowRight, LoaderCircle } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { z } from "zod";
 import { getSupabaseBrowserClient, supabaseBrowserConfigured } from "@/lib/supabase/client";
 
@@ -32,12 +32,19 @@ export function LoginForm() {
   const [error, setError] = useState<string | null>(params.get("error") === "link" ? "That sign-in link is invalid or has expired." : null);
   const [notice, setNotice] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (!supabaseBrowserConfigured) router.replace(next);
+  }, [next, router]);
+
   if (!supabaseBrowserConfigured) {
     return (
-      <div role="alert" className="rounded-xl border border-warn/40 bg-warn/10 p-5 text-sm leading-relaxed text-fg">
-        <p className="font-medium">Authentication is not configured.</p>
+      <div className="rounded-xl border border-line bg-panel p-5 text-sm leading-relaxed text-fg">
+        <p className="font-medium">Opening local workspace…</p>
         <p className="mt-1 text-muted">
-          Set <code className="font-mono text-fg">NEXT_PUBLIC_SUPABASE_URL</code> and <code className="font-mono text-fg">NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY</code>, then restart the server. See the README.
+          No sign-in is required.{" "}
+          <button type="button" onClick={() => router.replace(next)} className="text-sky underline underline-offset-4">
+            Continue to projects
+          </button>
         </p>
       </div>
     );
