@@ -8,6 +8,7 @@ import type { GeminiService } from "@/lib/gemini/service";
 import { createLogger } from "@/lib/logger";
 import { PipelineError, type PipelineContext } from "@/lib/pipeline";
 import { rateLimit } from "@/lib/rate-limit";
+import { getLocalRepo, LOCAL_USER_ID } from "@/lib/repo/local";
 import { SupabaseRepo } from "@/lib/repo/supabase";
 import { RepoError, type Repo } from "@/lib/repo/types";
 import { getSessionUser } from "@/lib/supabase/server";
@@ -60,10 +61,10 @@ export interface AuthedContext {
   userId: string;
 }
 
-/** Resolve the signed-in user or throw 401. Every data route starts here. */
+/** Resolve the signed-in user or fall back to the local workspace repo when Supabase is not configured. */
 export async function requireUser(): Promise<AuthedContext> {
   const { supabase, user } = await getSessionUser();
-  if (!supabase) throw new ApiError(503, "not_configured", "Supabase is not configured on the server.");
+  if (!supabase) return { repo: getLocalRepo(), userId: LOCAL_USER_ID };
   if (!user) throw new ApiError(401, "unauthorized", "Sign in to continue.");
   return { repo: new SupabaseRepo(supabase, user.id), userId: user.id };
 }

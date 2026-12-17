@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { Studio } from "@/components/studio/Studio";
 import { uuidSchema } from "@/lib/api";
+import { getLocalRepo } from "@/lib/repo/local";
 import { SupabaseRepo } from "@/lib/repo/supabase";
 import { getSessionUser } from "@/lib/supabase/server";
 import type { ProjectBundle } from "@/lib/types";
@@ -14,9 +15,9 @@ export default async function StudioPage({ params }: { params: Promise<{ project
   if (!uuidSchema.safeParse(projectId).success) notFound();
 
   const { supabase, user } = await getSessionUser();
-  if (!supabase || !user) redirect(`/login?next=${encodeURIComponent(`/studio/${projectId}`)}`);
+  if (supabase && !user) redirect(`/login?next=${encodeURIComponent(`/studio/${projectId}`)}`);
 
-  const repo = new SupabaseRepo(supabase, user.id);
+  const repo = supabase && user ? new SupabaseRepo(supabase, user.id) : getLocalRepo();
   // RLS makes another user's project indistinguishable from a missing one.
   const project = await repo.getProject(projectId);
   if (!project) notFound();

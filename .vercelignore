@@ -1,0 +1,14 @@
+node_modules
+.next
+.next-e2e
+.next-e2e-pw
+.next-browser
+.git
+.env
+.env.local
+.env.*.local
+playwright-report
+test-results
+coverage
+supabase/.temp
+supabase/.branches

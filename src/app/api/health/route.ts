@@ -21,7 +21,7 @@ export async function GET(request: Request) {
   }
 
   const geminiReady = isGeminiConfigured();
-  const ok = geminiReady && supabase.configured && reachable !== false;
+  const ok = geminiReady && (!supabase.configured || reachable !== false);
   return NextResponse.json(
     {
       status: ok ? "ok" : "degraded",
@@ -35,7 +35,7 @@ export async function GET(request: Request) {
         imageModel: gemini.imageModel,
         imageEnabled: gemini.imageEnabled,
       },
-      supabase: { configured: supabase.configured, reachable },
+      supabase: { configured: supabase.configured, mode: supabase.configured ? "supabase" : "local-memory", reachable },
     },
     { status: ok ? 200 : 503, headers: { "Cache-Control": "no-store" } },
   );
